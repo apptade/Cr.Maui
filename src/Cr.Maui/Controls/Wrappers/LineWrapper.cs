@@ -2,58 +2,89 @@
 
 public abstract partial class LineWrapper : ContentView
 {
-    public static readonly BindableProperty LineColorProperty =
+    public static readonly BindableProperty StartLineProperty =
         BindableProperty.Create(
-            propertyName: nameof(LineColor),
-            returnType: typeof(Color),
+            propertyName: nameof(StartLine),
+            returnType: typeof(IView),
             declaringType: typeof(LineWrapper),
-            defaultValue: Colors.Gray.WithAlpha(0.1f));
+            propertyChanged: ReplaceStartLine);
 
-    public static readonly BindableProperty LineThicknessProperty =
+    public static readonly BindableProperty EndLineProperty =
         BindableProperty.Create(
-            propertyName: nameof(LineThickness),
-            returnType: typeof(double),
+            propertyName: nameof(EndLine),
+            returnType: typeof(IView),
             declaringType: typeof(LineWrapper),
-            defaultValue: 0.5d);
+            propertyChanged: ReplaceEndLine);
 
-    protected LineWrapper()
+    private readonly Grid _grid;
+    private readonly bool _isVerticalOrientation;
+
+    protected LineWrapper(bool isVerticalOrientation)
     {
+        _isVerticalOrientation = isVerticalOrientation;
+        _grid = CreateGrid();
         ControlTemplate = new(CreateGridTemplate);
     }
 
-    public Color LineColor
+    public IView? StartLine
     {
-        get => (Color)GetValue(LineColorProperty);
-        set => SetValue(LineColorProperty, value);
+        get => (IView?)GetValue(StartLineProperty);
+        set => SetValue(StartLineProperty, value);
     }
 
-    public double LineThickness
+    public IView? EndLine
     {
-        get => (double)GetValue(LineThicknessProperty);
-        set => SetValue(LineThicknessProperty, value);
+        get => (IView?)GetValue(EndLineProperty);
+        set => SetValue(EndLineProperty, value);
     }
 
-    protected abstract BindableProperty LineLengthProperty { get; }
+    private static void ReplaceStartLine(BindableObject bindable, object oldValue, object newValue)
+    {
+        ((LineWrapper)bindable).ReplaceLine((IView?)oldValue, (IView?)newValue, index: 0);
+    }
 
-    protected abstract void ConfigureGridLayout(Grid grid, IView firstLine, IView secondLine, IView presenter);
+    private static void ReplaceEndLine(BindableObject bindable, object oldValue, object newValue)
+    {
+        ((LineWrapper)bindable).ReplaceLine((IView?)oldValue, (IView?)newValue, index: 2);
+    }
 
     private Grid CreateGridTemplate()
     {
-        var grid = new Grid();
-        var firstLine = new BoxView();
-        var secondLine = new BoxView();
-        var presenter = new ContentPresenter();
+        AddViewToGrid(_grid, new ContentPresenter(), index: 1);
 
-        ConfigureLineBindings(firstLine);
-        ConfigureLineBindings(secondLine);
-        ConfigureGridLayout(grid, firstLine, presenter, secondLine);
-
-        return grid;
+        return _grid;
     }
 
-    private void ConfigureLineBindings(BoxView line)
+    private Grid CreateGrid()
     {
-        line.SetBinding(BoxView.ColorProperty, new Binding(path: nameof(LineColor), source: RelativeBindingSource.TemplatedParent));
-        line.SetBinding(LineLengthProperty, new Binding(path: nameof(LineThickness), source: RelativeBindingSource.TemplatedParent));
+        return new Grid
+        {
+            ColumnDefinitions = _isVerticalOrientation
+                ? [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)]
+                : [new(GridLength.Star)],
+
+            RowDefinitions = _isVerticalOrientation
+                ? [new(GridLength.Star)]
+                : [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)]
+        };
+    }
+
+    private void AddViewToGrid(Grid grid, IView? view, int index)
+    {
+        if (view is null)
+            return;
+
+        if (_isVerticalOrientation)
+            grid.Add(view, column: index, row: 0);
+        else
+            grid.Add(view, column: 0, row: index);
+    }
+
+    private void ReplaceLine(IView? oldLine, IView? newLine, int index)
+    {
+        if (oldLine is not null)
+            _grid.Remove(oldLine);
+
+        AddViewToGrid(_grid, newLine, index);
     }
 }
